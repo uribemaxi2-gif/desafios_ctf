@@ -4,7 +4,7 @@
 
 ORION-7 representa una instalación de datos subterránea ficticia cuyo portal quedó a medio migrar. El operador K. Vidal dejó recursos que no están enlazados desde la página principal, entre ellos un respaldo con información relevante.
 
-El objetivo es localizar tres fragmentos mediante enumeración web y construir la bandera con el formato `FLAG{fragmento1_fragmento2_fragmento3}`. La herramienta principal es **Gobuster**, complementada con el navegador, consultas HTTP y decodificación Base64.
+La actividad se realizó en Kali Linux. El objetivo es localizar tres fragmentos mediante enumeración web y construir la bandera con el formato `FLAG{fragmento1_fragmento2_fragmento3}`. La herramienta principal es **Gobuster**, complementada con el navegador, consultas HTTP y decodificación Base64.
 
 ## Análisis inicial
 
@@ -25,27 +25,19 @@ El aviso de que la solución está dividida en tres partes permite cuestionar la
 
 | Herramienta | Función en el desafío |
 |---|---|
-| Docker Desktop (Windows) o Docker (Linux) | Ejecutar el servidor del laboratorio de forma local. |
+| Docker | Ejecutar el servidor del laboratorio de forma local. |
 | Gobuster, modo `dir` | Probar nombres de rutas y archivos a partir de un diccionario. |
 | `common.txt` de SecLists | Proporcionar candidatos, incluyendo `archive`, `config`, `core` y `console`. |
 | Navegador y curl | Consultar páginas, leer respuestas y enviar un User-Agent específico. |
-| PowerShell o terminal Linux | Ejecutar comandos y decodificar la nota en Base64. |
+| Terminal de Kali Linux | Ejecutar comandos y decodificar la nota en Base64. |
 
 ## Procedimiento técnico
 
-El laboratorio admite Windows y Linux. Los comandos parten de la carpeta raíz del proyecto, con Gobuster disponible y Docker iniciado. Los ejemplos de consultas HTTP usan `curl.exe` para Windows; en Linux se utiliza `curl` con los mismos argumentos. Los comandos de Gobuster sirven en ambos sistemas.
+Los comandos corresponden a Kali Linux y parten de la carpeta raíz del proyecto, con Gobuster disponible y Docker iniciado. Se utiliza el diccionario `wordlists/common.txt` incluido en el proyecto. Si SecLists está instalado en Kali, también puede emplearse `/usr/share/seclists/Discovery/Web-Content/common.txt`.
 
 ### 1. Iniciar el laboratorio
 
 Ejecutar el script entregado:
-
-En Windows:
-
-```powershell
-.\entrega\levantar.bat
-```
-
-En Linux:
 
 ```bash
 sh entrega/levantar.sh
@@ -57,9 +49,9 @@ El script carga la imagen y publica el servicio en el puerto local `8080`. Despu
 
 Consultar el archivo de exclusión de rastreadores y la ruta que menciona:
 
-```powershell
-curl.exe http://127.0.0.1:8080/robots.txt
-curl.exe http://127.0.0.1:8080/personal/
+```bash
+curl http://127.0.0.1:8080/robots.txt
+curl http://127.0.0.1:8080/personal/
 ```
 
 `robots.txt` contiene:
@@ -75,7 +67,7 @@ La página `/personal/` explica que el operador ocultó una carpeta sin enlazarl
 
 ### 3. Enumerar directorios y recuperar el primer fragmento
 
-```powershell
+```bash
 gobuster dir -u http://127.0.0.1:8080/ -w ./wordlists/common.txt
 ```
 
@@ -85,8 +77,8 @@ gobuster dir -u http://127.0.0.1:8080/ -w ./wordlists/common.txt
 
 La ruta `/archive` redirige hacia `/archive/` mediante una respuesta `301`. Al consultar el directorio con la barra final, el servidor responde `403`:
 
-```powershell
-curl.exe -i http://127.0.0.1:8080/archive/
+```bash
+curl -i http://127.0.0.1:8080/archive/
 ```
 
 En este laboratorio, la respuesta significa que el directorio existe, pero su contenido no se lista. La página de error personalizada incluye el primer fragmento:
@@ -101,28 +93,21 @@ Por tanto, un `403` no debe descartarse automáticamente como una búsqueda fall
 
 Gobuster no enumera automáticamente el interior de cada carpeta descubierta. Es necesario realizar otra búsqueda usando `/archive/` como base y agregar la extensión de respaldo:
 
-```powershell
+```bash
 gobuster dir -u http://127.0.0.1:8080/archive/ -w ./wordlists/common.txt -x bak
 ```
 
 La opción `-x bak` añade candidatos con extensión `.bak`. De esta manera se encuentra `config.bak`, cuyo contenido puede consultarse con:
 
-```powershell
-curl.exe http://127.0.0.1:8080/archive/config.bak
+```bash
+curl http://127.0.0.1:8080/archive/config.bak
 ```
 
 El archivo incluye la variable `nota_operador`, cuyo valor está codificado en Base64. Que el listado de un directorio esté deshabilitado no impide necesariamente descargar archivos si se conoce su nombre.
 
 ### 5. Decodificar la nota y recuperar el segundo fragmento
 
-En PowerShell, la decodificación del valor de `nota_operador` puede realizarse así:
-
-```powershell
-$notaBase64 = "Tm90YSBwYXJhIHF1aWVuIGhlcmVkZSBlc3RvOiBlbCBzaXN0ZW1hIGRlIGNvbnRyb2wgcXVlZG8gZW4gL2NvcmUvIHkgc29sbyByZXNwb25kZSBhbCBhZ2VudGUgZGUgbW9uaXRvcmVvLCBxdWUgc2UgaWRlbnRpZmljYSBjb21vIFNFTlRJTkVMLzIuMS4gRGVzZGUgYWZ1ZXJhIHBhcmVjZSBxdWUgbm8gZXhpc3RlLiBbZnJhZ21lbnRvIDIvMzogM3N0NF0gLUsuVi4="
-[System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($notaBase64))
-```
-
-En Linux, la misma conversión puede realizarse desde el archivo obtenido por HTTP:
+En Kali Linux, se puede obtener el respaldo, seleccionar el valor de `nota_operador` y decodificarlo:
 
 ```bash
 curl -fsS http://127.0.0.1:8080/archive/config.bak | sed -n 's/^nota_operador = //p' | base64 --decode
@@ -144,14 +129,14 @@ El servidor devuelve `404` para las rutas de `/core` cuando la petición no util
 
 La opción `-a` permite cambiar esa cabecera en Gobuster:
 
-```powershell
+```bash
 gobuster dir -u http://127.0.0.1:8080/core/ -w ./wordlists/common.txt -a "SENTINEL/2.1"
 ```
 
 Con esa condición se descubre `/console`. Para leer la página final debe conservarse el mismo User-Agent:
 
-```powershell
-curl.exe -A "SENTINEL/2.1" http://127.0.0.1:8080/core/console/
+```bash
+curl -A "SENTINEL/2.1" http://127.0.0.1:8080/core/console/
 ```
 
 La página contiene el tercer fragmento:
@@ -160,7 +145,7 @@ La página contiene el tercer fragmento:
 0cult0
 ```
 
-En Gobuster se utiliza `-a`; en `curl.exe`, `-A`. Ambas opciones permiten definir el User-Agent en sus respectivas herramientas.
+En Gobuster se utiliza `-a`; en `curl`, `-A`. Ambas opciones permiten definir el User-Agent en sus respectivas herramientas.
 
 ### 7. Armar la FLAG y finalizar
 
@@ -179,14 +164,6 @@ FLAG{n4d4_3st4_0cult0}
 La cadena coincide con la solución incluida en el material del desafío. No debe confundirse con `FLAG{n0_t4n_r4p1d0}`, que es el señuelo del portal.
 
 Para apagar el laboratorio al terminar:
-
-En Windows:
-
-```powershell
-.\entrega\apagar.bat
-```
-
-En Linux:
 
 ```bash
 sh entrega/apagar.sh
@@ -210,7 +187,7 @@ El punto central es adaptar la enumeración a lo que revela cada respuesta. La p
 
 La respuesta `403`, la falta de recursividad automática y el `404` condicionado por el User-Agent son parte del diseño del reto. No deben describirse como errores personales sin que realmente hayan provocado una dificultad durante la resolución.
 
-El desafío fue completado, aunque no se recuerda con certeza si la sesión original se realizó en Windows o Linux. No se detallan errores o correcciones específicos que no se recuerden. No se utilizó inteligencia artificial durante la resolución original del desafío.
+El desafío se completó en Kali Linux. No se detallan errores o correcciones específicos que no se recuerden. No se utilizó inteligencia artificial durante la resolución original del desafío.
 
 ## Consideraciones éticas
 
